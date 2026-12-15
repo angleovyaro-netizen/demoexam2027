@@ -55,6 +55,13 @@ window.TASKS_M2 = [
   "desc": "Домен au-team.irpo на BR-SRV. Нужны: 5 пользователей hquser№, группа hq, право аутентификации на HQ-CLI и sudo ровно на cat, grep, id. По КИМ 2027 DC уже развёрнут — тогда работаешь вариантом А. На чистой ОС (как в методичке 2026) — вариант Б: пакет task-samba-dc, остановка конфликтующих служб, очистка баз и интерактивное провизионирование. Типовые ошибки: Пользователей создают без --given-name/--surname, а в Таблице 3 и отчёте их ждут с атрибутами. Расхождение времени → Kerberos падает с KRB5RB. И sudo-строка «%hq ALL=(ALL) NOPASSWD: ALL» — прямое нарушение условия задания.",
   "blocks": [
    {
+    "title": "Если APT пишет Wrong method (without TLS): исправить mirror",
+    "node": "BR-SRV",
+    "code": "backup=\"/root/apt-sources-backup-$(date +%Y%m%d-%H%M%S)\"\nmkdir -p \"$backup\"\ncp -a /etc/apt/sources.list /etc/apt/sources.list.d \"$backup\"/\ngrep -rlE 'https?://mirror\\.yandex\\.ru/altlinux' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null |\n  xargs -r sed -i -E 's#https?://mirror\\.yandex\\.ru/altlinux#http://ftp.altlinux.org/pub/distributions/ALTLinux#g'\napt-get clean\napt-get update",
+    "note": "Выполняй только при ошибке Wrong method (without TLS) на скачивании RPM. Yandex перенаправляет пакеты на HTTPS CDN, а ALT может не иметь метода apt-https. Здесь меняется только mirror.yandex.ru/altlinux на официальный mirror, который отдаёт RPM напрямую. Ветка p11 и проверки подписей сохраняются. После блока повтори установку task-samba-dc.",
+    "manual": true
+   },
+   {
     "title": "Вариант Б, если DC нет: снять конфликты и очистить базы",
     "node": "BR-SRV",
     "code": "apt-get update && apt-get install -y task-samba-dc\nfor service in smb nmb krb5kdc slapd bind; do\n  systemctl disable $service 2>/dev/null; systemctl stop $service 2>/dev/null\ndone\nrm -f /etc/samba/smb.conf\nrm -rf /var/lib/samba\nrm -rf /var/cache/samba\nmkdir -p /var/lib/samba/sysvol",
