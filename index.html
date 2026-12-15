@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шпаргалка ДЭ-2026 · 09.02.06 · Модули 2–3 · ALT Linux</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap head">
+    <div>
+      <h1>Шпаргалка ДЭ-2026 <span class="dim">09.02.06</span></h1>
+      <div class="sub">Модули 2–3 · полностью ALT Linux · стенд преднастроен</div>
+    </div>
+    <div class="head-actions">
+      <input id="search" type="search" placeholder="Поиск: nginx, raid, samba…">
+      <button id="btn-vars" class="btn">Мой вариант</button>
+      <button id="btn-script" class="btn">Скрипт на узел</button>
+    </div>
+  </div>
+  <nav class="wrap tabs">
+    <button class="tab active" data-tab="m2">Модуль 2 · Администрирование</button>
+    <button class="tab" data-tab="m3">Модуль 3 · Эксплуатация</button>
+    <button class="tab" data-tab="info">Памятка</button>
+  </nav>
+</header>
+
+<section id="vars-panel" class="wrap panel hidden">
+  <h2>Мой вариант</h2>
+  <p class="note">Подставь адреса и пароли своего стенда — все команды пересчитаются автоматически и сохранятся в этом браузере. Значения по умолчанию — из практикума КОД 09.02.06-1-2026. Имена интерфейсов смотри командой <code>ip -c a</code>.</p>
+  <div id="vars-grid" class="vars-grid"></div>
+  <div class="row">
+    <button id="vars-reset" class="btn small">Сбросить к значениям по умолчанию</button>
+    <span id="vars-saved" class="dim"></span>
+  </div>
+</section>
+
+<section id="script-panel" class="wrap panel hidden">
+  <h2>Скрипт на одну машину</h2>
+  <p class="note">Все команды выбранного узла из модулей 2–3 одним файлом, с твоим вариантом адресации. Опасные и интерактивные шаги вынесены в комментарии — их делай руками. Перед запуском — снапшот ВМ.</p>
+  <div class="row">
+    <select id="script-node"></select>
+    <button id="script-copy" class="btn small">Копировать скрипт</button>
+    <button id="script-download" class="btn small">Скачать .sh</button>
+  </div>
+  <pre id="script-out" class="code script-out"></pre>
+</section>
+
+<main class="wrap">
+  <div id="tasks-m2" class="tabpage"></div>
+  <div id="tasks-m3" class="tabpage hidden"></div>
+  <div id="tasks-info" class="tabpage hidden"></div>
+  <div id="no-results" class="note hidden">Ничего не найдено — попробуй другой запрос.</div>
+</main>
+
+<footer class="wrap dim">
+  Источник: практикум «Подготовка к ДЭ КОД 09.02.06-1-2026» (Базальт СПО) + адаптация маршрутизаторов под ALT Linux.
+  Пароли из условия задания. Проверяй результат после каждого блока — шпаргалка не заменяет проверку.
+</footer>
+
+<div id="toast" class="toast hidden">Скопировано</div>
+
+<script src="tasks-m2.js"></script>
+<script src="tasks-m3.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
