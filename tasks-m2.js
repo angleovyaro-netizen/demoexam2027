@@ -64,7 +64,8 @@ window.TASKS_M2 = [
    {
     "title": "Вариант Б, если DC нет: снять конфликты и очистить базы",
     "node": "BR-SRV",
-    "code": "apt-get update && apt-get install -y task-samba-dc\nfor service in smb nmb krb5kdc slapd bind; do\n  systemctl disable $service 2>/dev/null; systemctl stop $service 2>/dev/null\ndone\nrm -f /etc/samba/smb.conf\nrm -rf /var/lib/samba\nrm -rf /var/cache/samba\nmkdir -p /var/lib/samba/sysvol",
+    "code": "apt-get update && apt-get install -y task-samba-dc &&\nfor service in smb nmb krb5kdc slapd bind; do\n  systemctl disable $service 2>/dev/null; systemctl stop $service 2>/dev/null\ndone &&\nrm -f /etc/samba/smb.conf &&\nrm -rf /var/lib/samba &&\nrm -rf /var/cache/samba &&\nmkdir -p /var/lib/samba/sysvol",
+    "note": "Опасный блок только для чистой ОС без работающего DC. Команды связаны через &&: если установка task-samba-dc завершится ошибкой, очистка конфигов и баз Samba не начнётся. Если предыдущий запуск уже дошёл до очистки, не повторяй её.",
     "danger": true
    },
    {
