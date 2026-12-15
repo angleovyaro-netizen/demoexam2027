@@ -1,40 +1,56 @@
-// ДЭ-2026 09.02.06 — шпаргалка модулей 2–3 (ALT Linux)
+// ДЭ-2027 09.02.06 — шпаргалка модулей 2–3 (КИМ 2027, ALT Linux, стенд с BR-FW)
 (function () {
   "use strict";
 
   var VAR_DEFS = [
-    ["DOMAIN", "Домен", "au-team.irpo"],
-    ["PASS", "Общий пароль (задание)", "P@ssw0rd"],
-    ["SSH_PORT", "Порт SSH серверов", "2026"],
-    ["DNS_FWD", "DNS пересылки", "77.88.8.7"],
-    ["NTP_UP", "Вышестоящий NTP (ISP)", "pool.ntp.org"],
-    ["HQ_SRV", "HQ-SRV IP", "192.168.100.2"],
-    ["HQ_GW", "HQ-RTR в VLAN100 (шлюз HQ)", "192.168.100.1"],
-    ["HQ_NET", "Сеть VLAN100 (HQ-SRV)", "192.168.100.0/27"],
-    ["HQ_CLI", "HQ-CLI IP (DHCP)", "192.168.200.2"],
-    ["CLI_NET", "Сеть VLAN200 (HQ-CLI)", "192.168.200.0/28"],
-    ["BR_SRV", "BR-SRV IP", "192.168.0.2"],
-    ["BR_GW", "BR-RTR в BR-NET (шлюз BR)", "192.168.0.1"],
-    ["BR_NET", "Сеть BR-SRV", "192.168.0.0/28"],
-    ["HQ_WAN", "HQ-RTR WAN (в сторону ISP)", "172.16.1.2"],
-    ["BR_WAN", "BR-RTR WAN (в сторону ISP)", "172.16.2.2"],
-    ["ISP_HQ", "ISP в сторону HQ", "172.16.1.1"],
-    ["ISP_BR", "ISP в сторону BR", "172.16.2.1"],
-    ["TUN_HQ", "Туннель HQ (wg0)", "10.10.10.1"],
-    ["TUN_BR", "Туннель BR (wg0)", "10.10.10.2"],
-    ["TUN_NET", "Сеть туннеля", "10.10.10.0/30"],
-    ["WG_PORT", "Порт WireGuard", "51820"],
-    ["WAN_IF", "WAN-интерфейс роутеров", "ens18"],
-    ["SRV_IF", "Интерфейс серверов", "ens18"],
-    ["CLI_IF", "Интерфейс HQ-CLI", "ens18"],
-    ["CLI_USER", "Локальный пользователь HQ-CLI", "user"],
-    ["WEB_USER", "Пользователь БД webdb", "web"],
-    ["DB_USER", "Пользователь СУБД testapp", "webapp"],
-    ["DB_PASS", "Пароль СУБД testapp", "P@ss2026-db"],
-    ["DB_NAME", "БД testapp", "appdb_maria"]
+    ["DOMAIN", "Домен и DNS-суффикс", "au-team.irpo"],
+    ["REALM", "Kerberos REALM (заглавами)", "AU-TEAM.IRPO"],
+    ["NETBIOS", "NetBIOS-имя домена", "AU-TEAM"],
+    ["PASS", "Пароль из условия", "P@ssw0rd"],
+    ["TZ", "Часовой пояс площадки", "Europe/Moscow"],
+    ["SSH_PORT", "Порт SSH на серверах", "2027"],
+    ["SSH_UID", "UID пользователя sshuser", "2027"],
+    ["EXT_DNS", "DNS пересылки (forwarder)", "77.88.8.7"],
+    ["NTP_POOL", "Вышестоящий NTP (на выбор)", "ntp.ru"],
+    ["OSPF_AREA", "Зона OSPF", "0"],
+    ["VLAN_SRV", "VLAN 100 — HQ-SRV (≤32)", "100"],
+    ["VLAN_CLI", "VLAN 200 — HQ-CLI (≤16)", "200"],
+    ["VLAN_MGT", "VLAN 999 — управление (≤8)", "999"],
+    ["ISP_HQ", "ISP, интерфейс к HQ-RTR", "172.16.1.1/28"],
+    ["ISP_BR", "ISP, интерфейс к BR-RTR", "172.16.2.1/28"],
+    ["HQ_RTR_WAN", "HQ-RTR, интерфейс к ISP", "172.16.1.2/28"],
+    ["BR_RTR_WAN", "BR-RTR, интерфейс к ISP", "172.16.2.2/28"],
+    ["HQ_RTR_V100", "HQ-RTR, VLAN 100 (SRV-NET)", "192.168.100.1/27"],
+    ["HQ_RTR_V200", "HQ-RTR, VLAN 200 (CLI-NET)", "192.168.200.1/28"],
+    ["HQ_RTR_V999", "HQ-RTR, VLAN 999 (mgmt)", "192.168.99.1/29"],
+    ["HQ_SRV", "HQ-SRV", "192.168.100.2/27"],
+    ["HQ_CLI", "HQ-CLI (адрес из DHCP)", "192.168.200.2/28"],
+    ["DHCP_FROM", "DHCP, начало пула", "192.168.200.3"],
+    ["DHCP_TO", "DHCP, конец пула", "192.168.200.14"],
+    ["BR_RTR_FW", "BR-RTR, интерфейс к BR-FW (FW-NET)", "172.16.3.1/30"],
+    ["BR_FW_UP", "BR-FW, интерфейс к BR-RTR", "172.16.3.2/30"],
+    ["BR_FW_LAN", "BR-FW, интерфейс к BR-SRV (BR-NET)", "172.16.3.5/30"],
+    ["BR_SRV", "BR-SRV", "172.16.3.6/30"],
+    ["GRE_HQ", "gre1 на HQ-RTR (из 10.10.10.0/24)", "10.10.10.1/30"],
+    ["GRE_BR", "gre1 на BR-RTR", "10.10.10.2/30"],
+    ["RID_HQ", "OSPF router-id HQ-RTR", "1.1.1.1"],
+    ["RID_BR", "OSPF router-id BR-RTR", "2.2.2.2"],
+    ["RID_FW", "OSPF router-id BR-FW", "3.3.3.3"],
+    ["IF_ISP_WAN", "ISP: вверх (DHCP)", "ens19"],
+    ["IF_ISP_HQ", "ISP: к HQ-RTR", "ens20"],
+    ["IF_ISP_BR", "ISP: к BR-RTR", "ens21"],
+    ["IF_HQRTR_WAN", "HQ-RTR: к ISP", "ens20"],
+    ["IF_HQRTR_LAN", "HQ-RTR: один адаптер в HQ-NET (транк)", "ens21"],
+    ["IF_BRRTR_WAN", "BR-RTR: к ISP", "ens20"],
+    ["IF_BRRTR_FW", "BR-RTR: к BR-FW", "ens21"],
+    ["IF_BRFW_UP", "BR-FW: к BR-RTR (uplink)", "ens20"],
+    ["IF_BRFW_LAN", "BR-FW: к BR-SRV (lan)", "ens21"],
+    ["IF_HQSRV", "HQ-SRV: интерфейс", "ens19"],
+    ["IF_HQCLI", "HQ-CLI: интерфейс", "ens19"],
+    ["IF_BRSRV", "BR-SRV: интерфейс", "ens19"]
   ];
 
-  var STORE = "de2026-vars";
+  var STORE = "de2027-vars";
   var vars = {};
   VAR_DEFS.forEach(function (d) { vars[d[0]] = d[2]; });
   try {
@@ -54,10 +70,22 @@
     vars.NETBIOS = vars.DOMAIN.split(".")[0].toUpperCase();
   }
 
+  function cidr(v) {
+    var m = /^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/.exec(v || "");
+    if (!m) return null;
+    var ip = m[1].split(".").map(Number), p = +m[2];
+    var mask = [0,1,2,3].map(function(i){ var b = Math.max(0, Math.min(8, p - i*8)); return b === 0 ? 0 : 256 - Math.pow(2, 8-b); });
+    var net = ip.map(function(o,i){ return o & mask[i]; });
+    return { ip: m[1], pfx: String(p), mask: mask.join("."), net: net.join("."), rev: net.slice().reverse().join(".") + ".in-addr.arpa" };
+  }
   function subst(text) {
     derived();
-    return text.replace(/\{\{\s*([A-Z_]+)\s*\}\}/g, function (m, key) {
-      return key in vars ? vars[key] : m;
+    return text.replace(/\{\{\s*([A-Z_0-9]+)(?:\.(ip|net|mask|pfx|rev))?\s*\}\}/g, function (m, key, mod) {
+      if (!(key in vars)) return m;
+      var v = vars[key];
+      if (!mod) return v;
+      var c = cidr(v);
+      return c ? c[mod] : m;
     });
   }
 
@@ -147,18 +175,17 @@
     "<li>DHCP и DNS. У HQ-SRV два дополнительных диска по 1 ГБ.</li></ul></div>" +
     '<div class="info-card"><h3>Учётные записи и пароли (из задания)</h3><table>' +
     "<tr><th>Где</th><th>Кто</th><th>Пароль</th></tr>" +
-    "<tr><td>Серверы (SSH " + esc(vars.SSH_PORT) + ")</td><td>sshuser (UID 2026, sudo NOPASSWD)</td><td>" + esc(vars.PASS) + "</td></tr>" +
-    "<tr><td>Роутеры</td><td>net_admin (sudo NOPASSWD)</td><td>" + esc(vars.PASS) + "</td></tr>" +
+    "<tr><td>Серверы (SSH " + esc(vars.SSH_PORT) + ")</td><td>sshuser (UID " + esc(vars.SSH_UID) + ", sudo NOPASSWD)</td><td>" + esc(vars.PASS) + "</td></tr>" +
+    "<tr><td>Роутеры и BR-FW</td><td>net_admin (sudo NOPASSWD)</td><td>" + esc(vars.PASS) + "</td></tr>" +
     "<tr><td>Домен</td><td>administrator / hquser1–5</td><td>" + esc(vars.PASS) + "</td></tr>" +
-    "<tr><td>СУБД testapp</td><td>" + esc(vars.DB_USER) + " / БД " + esc(vars.DB_NAME) + "</td><td>" + esc(vars.DB_PASS) + "</td></tr>" +
-    "<tr><td>БД webdb</td><td>" + esc(vars.WEB_USER) + "</td><td>" + esc(vars.PASS) + "</td></tr>" +
+    "<tr><td>СУБД testapp и БД webdb</td><td colspan=\"2\">имена/пароли — из readme.txt и dump.sql на Additional.iso (в разных редакциях КИМ отличаются)</td></tr>" +
     "<tr><td>nginx auth</td><td>WEB</td><td>" + esc(vars.PASS) + "</td></tr>" +
-    "<tr><td>Grafana</td><td>admin</td><td>" + esc(vars.PASS) + " (сменить с admin/admin)</td></tr>" +
     "<tr><td>Кибер Бэкап</td><td>irpoadmin (организация irpo)</td><td>" + esc(vars.PASS) + "</td></tr></table></div>" +
     '<div class="info-card"><h3>Опасные шаги — только со снапшотом и консолью</h3><ul>' +
     "<li>rm -rf /var/lib/samba — уничтожает существующий домен.</li>" +
     "<li>Правила DROP на роутерах — могут отрезать управление.</li>" +
-    "<li>Отключение OSPF на GRE — только после проверки соседства на wg0.</li>" +
+    "<li>Отключение OSPF на GRE — только после проверки соседства на gre1/tunnel1.</li>" +
+    "<li>Правила DROP на BR-FW — могут отрезать BR-SRV от управления.</li>" +
     "<li>systemctl restart sshd — при опечатке в конфиге SSH пропадёт.</li>" +
     "<li>update-kernel && reboot — перезагрузка посреди работы.</li>" +
     "<li>Блоки cat &gt; файл перезаписывают файл целиком — осознанно.</li></ul></div>" +
@@ -166,8 +193,8 @@
     '<pre class="code">rm -rf /var/lib/apt/lists/*\napt-get update</pre>' +
     '<p class="note">Лечит «xz: Compressed data is corrupt» и «Failed to fetch». Имена интерфейсов: ip -c a. Сеть на ALT: /etc/net/ifaces/&lt;iface&gt;/ (options, ipv4address, resolv.conf).</p></div>' +
     '<div class="info-card"><h3>Отличия от практикума (важно)</h3><ul>' +
-    "<li>Роутеры в книге — EcoRouter; здесь все команды для ALT Linux: проброс портов — iptables DNAT, туннель — WireGuard, фаервол — iptables, OSPF — FRR (vtysh).</li>" +
-    "<li>В отчёте обоснуй выбор WireGuard: поддержка в ядре Linux, простота, скорость; КОД допускает выбор ПО.</li>" +
+    "<li>КИМ 2027: роутеры и BR-FW — серверная ОС на ALT Linux; проброс портов — iptables DNAT, туннель — GRE (iptun), фаервол — iptables, OSPF — FRR (vtysh).</li>" +
+    "<li>BR-FW стоит между BR-RTR и BR-SRV: FW-NET 172.16.3.0/30, BR-NET 172.16.3.4/30 (адреса стенда).</li>" +
     "<li>Параметры СУБД testapp и имена переменных compose сверь с readme.txt на Additional.iso — в разных редакциях КОД они отличаются.</li>" +
     "<li>Контейнер приложения по КОД называется tespapp (опечатка в самом КОД — не исправляй).</li></ul></div>";
   }
@@ -228,13 +255,13 @@
   }
 
   // ---- Генератор скрипта на узел ----
-  var NODES = ["ISP", "HQ-RTR", "BR-RTR", "HQ-SRV", "BR-SRV", "HQ-CLI"];
+  var NODES = ["ISP", "HQ-RTR", "BR-RTR", "BR-FW", "HQ-SRV", "BR-SRV", "HQ-CLI"];
 
   function buildScript() {
     var node = document.getElementById("script-node").value || "HQ-SRV";
     var all = window.TASKS_M2.concat(window.TASKS_M3);
     var out = ["#!/bin/bash",
-      "# ДЭ-2026 09.02.06 — скрипт для узла " + node + " (модули 2-3, ALT Linux)",
+      "# ДЭ-2027 09.02.06 — скрипт для узла " + node + " (модули 2-3, ALT Linux)",
       "# Сгенерировано шпаргалкой. Запускать от root. Перед запуском — снапшот ВМ!",
       "# Опасные и интерактивные шаги закомментированы — выполняй их вручную.",
       ""];
@@ -255,6 +282,11 @@
         } else {
           out.push(code);
         }
+      });
+      (t.checks || []).forEach(function (c) {
+        if (!c.node || c.node.indexOf(node) === -1) return;
+        out.push("# --- ПРОВЕРКА: " + (c.note || "") + " ---");
+        subst(c.code).split("\n").forEach(function (l) { out.push("# " + l); });
       });
       out.push("");
     });
