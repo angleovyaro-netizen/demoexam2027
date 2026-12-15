@@ -64,6 +64,7 @@ window.TASKS_M2 = [
     "title": "Вариант Б: интерактивное развёртывание домена",
     "node": "BR-SRV",
     "code": "samba-tool domain provision\n# на вопросы жми Enter, кроме пароля администратора:\n# Administrator password: {{PASS}}\n# пароль должен быть не короче 7 символов и содержать минимум 3 группы символов",
+    "note": "Samba поднимает собственный DNS — в поле «DNS forwarder IP address» укажи {{EXT_DNS}}, чтобы DC разрешал внешние имена. При правильной базовой настройке (FQDN, время, resolv.conf) остальные параметры подставляются сами.",
     "manual": true
    },
    {
@@ -75,7 +76,8 @@ window.TASKS_M2 = [
    {
     "title": "Политика паролей: длина 8, блокировка после 5 неудач",
     "node": "BR-SRV",
-    "code": "samba-tool domain passwordsettings show\nsamba-tool domain passwordsettings set --min-pwd-length=8\nsamba-tool domain passwordsettings set --lockout-threshold=5\nsamba-tool domain passwordsettings set --account-lockout-duration=30\nsamba-tool domain passwordsettings show | grep -iE \"minimum|lockout|bad\""
+    "code": "samba-tool domain passwordsettings show\nsamba-tool domain passwordsettings set --min-pwd-length=8\nsamba-tool domain passwordsettings set --lockout-threshold=5\nsamba-tool domain passwordsettings set --account-lockout-duration=30\nsamba-tool domain passwordsettings show | grep -iE \"minimum|lockout|bad\"",
+    "note": "Имя параметра блокировки зависит от версии пакета: в новых --lockout-threshold, в старых --max-bad-pw-count. Посмотри `samba-tool domain passwordsettings set --help` и примени то, что есть, иначе команда упадёт с неизвестным параметром."
    },
    {
     "title": "Пользователи hquser1..5 и группа hq",
@@ -95,24 +97,40 @@ window.TASKS_M2 = [
    {
     "title": "sudo только на cat, grep, id",
     "node": "HQ-CLI",
-    "code": "visudo -f /etc/sudoers.d/hq"
+    "code": "cat > /etc/sudoers.d/hq <<'EOF'\n%hq ALL=(ALL) NOPASSWD:/usr/bin/cat,/usr/bin/grep,/usr/bin/id\nEOF\nvisudo -cf /etc/sudoers.d/hq"
    },
    {
     "title": "Разрешить вход доменной группе (если su не проходит)",
     "node": "HQ-CLI",
-    "code": "getent passwd hquser1\nnet rpc rights grant -U Administrator \"{{NETBIOS}}\\\\hq\" SeInteractiveLogonRight -I {{BR_SRV.ip}}\nauthselect select sssd with-mkhomedir --force || true"
+    "code": "getent passwd hquser1\nnet rpc rights grant -U Administrator \"{{NETBIOS}}\\\\hq\" SeInteractiveLogonRight -I {{BR_SRV.ip}}\nauthselect select sssd with-mkhomedir --force || true",
+    "note": "Права на интерактивный вход в Samba AD по умолчанию есть у Domain Users — если вход не идёт, причина обычно в sssd (не запущен, кэш, home-каталог) или в том, что DNS клиента всё ещё смотрит на HQ-SRV."
    }
   ],
   "checks": [
    {
     "node": "BR-SRV",
-    "note": "пункт 2.1",
-    "code": "samba-tool domain passwordsettings show\nsamba-tool group listmembers hq"
+    "note": "Domain: {{DOMAIN}}",
+    "code": "samba-tool domain info 127.0.0.1"
    },
    {
     "node": "BR-SRV",
-    "note": "вход с клиента",
-    "code": "id hquser1\nsudo -l -U hquser1"
+    "note": "hquser1..hquser5",
+    "code": "samba-tool group listmembers hq"
+   },
+   {
+    "node": "HQ-CLI",
+    "note": "uid и группы, включая hq",
+    "code": "id hquser1"
+   },
+   {
+    "node": "HQ-CLI",
+    "note": "id выполнилась без пароля",
+    "code": "su - hquser1 -c \"sudo -n id\""
+   },
+   {
+    "node": "HQ-CLI",
+    "note": "ОТКАЗ — другой команды нет в списке",
+    "code": "su - hquser1 -c \"sudo -n useradd zz\""
    }
   ]
  },
@@ -133,12 +151,13 @@ window.TASKS_M2 = [
    {
     "title": "Собрать массив",
     "node": "HQ-SRV",
-    "code": "apt-get install -y mdadm\nmdadm --create --verbose /dev/md0 -l 0 -n 2 /dev/sdb /dev/sdc\nmdadm --detail --scan --verbose | tee -a /etc/mdadm.conf"
+    "code": "apt-get install -y mdadm\nmdadm --create --verbose /dev/md0 -l 0 -n 2 /dev/sdb /dev/sdc\nmdadm --detail --scan --verbose | tee -a /etc/mdadm.conf",
+    "note": "-l 0 — уровень, -n 2 — число дисков. Имена /dev/sdb /dev/sdc берутся из lsblk: на virtio-дисках это будут /dev/vdb и /dev/vdc — подставь свои."
    },
    {
     "title": "Файловая система и автомонтирование",
     "node": "HQ-SRV",
-    "code": "mkfs.ext4 /dev/md0\nmkdir /raid\nvim /etc/fstab"
+    "code": "mkfs.ext4 /dev/md0\nmkdir -p /raid\ncp -a /etc/fstab /etc/fstab.bak\nsed -i '\\#[[:space:]]/raid[[:space:]]#d' /etc/fstab\necho '/dev/md0 /raid ext4 defaults 0 0' >> /etc/fstab"
    },
    {
     "title": "Применить монтирование",
@@ -149,8 +168,18 @@ window.TASKS_M2 = [
   "checks": [
    {
     "node": "HQ-SRV",
-    "note": "пункт 2.2",
-    "code": "cat /proc/mdstat\ncat /etc/mdadm.conf\ndf -h /raid"
+    "note": "md0 : active raid0 sdb[0] sdc[1]",
+    "code": "cat /proc/mdstat"
+   },
+   {
+    "node": "HQ-SRV",
+    "note": "у md0 тип ext4",
+    "code": "lsblk; blkid | grep md0"
+   },
+   {
+    "node": "HQ-SRV",
+    "note": "смонтировано, объём ≈ 2 ГБ",
+    "code": "df -h /raid"
    }
   ]
  },
@@ -167,7 +196,7 @@ window.TASKS_M2 = [
    {
     "title": "Пакеты и ресурс",
     "node": "HQ-SRV",
-    "code": "apt-get install -y nfs-server nfs-utils\nmkdir /raid/nfs\nchmod 777 /raid/nfs\nvim /etc/exports"
+    "code": "apt-get install -y nfs-server nfs-utils\nmkdir /raid/nfs\nchmod 777 /raid/nfs\ncat > /etc/exports <<'EOF'\n/raid/nfs  {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}}(rw,sync,no_subtree_check,no_root_squash)\nEOF"
    },
    {
     "title": "Запуск сервера",
@@ -182,22 +211,22 @@ window.TASKS_M2 = [
    {
     "title": "Вариант А — автомонтирование через autofs (формулировка «автомонтирование»)",
     "node": "HQ-CLI",
-    "code": "apt-get install -y autofs\nvim /etc/auto.master"
+    "code": "apt-get install -y autofs\ncat > /etc/auto.master.d/nfs.autofs <<'EOF'\n/-  /etc/auto.nfs  --timeout=60\nEOF"
    },
    {
     "title": "Вариант А — карта",
     "node": "HQ-CLI",
-    "code": "vim /etc/auto.nfs"
+    "code": "cat > /etc/auto.nfs <<'EOF'\n/mnt/nfs   -fstype=nfs4,rw   {{HQ_SRV.ip}}:/raid/nfs\nEOF"
    },
    {
     "title": "Вариант А — запуск",
     "node": "HQ-CLI",
-    "code": "systemctl enable --now autofs\nls /mnt/nfs/shared\ndf -h | grep nfs"
+    "code": "systemctl enable --now autofs\nls /mnt/nfs\ndf -h | grep nfs"
    },
    {
     "title": "Вариант Б — как в методичке: строка в fstab",
     "node": "HQ-CLI",
-    "code": "vim /etc/fstab"
+    "code": "cp -a /etc/fstab /etc/fstab.bak\nsed -i '\\#[[:space:]]/mnt/nfs[[:space:]]#d' /etc/fstab\necho '{{HQ_SRV.ip}}:/raid/nfs /mnt/nfs nfs defaults,_netdev 0 0' >> /etc/fstab"
    },
    {
     "title": "Вариант Б — применить",
@@ -208,13 +237,18 @@ window.TASKS_M2 = [
   "checks": [
    {
     "node": "HQ-SRV",
-    "note": "пункт 2.3 — основные параметры сервера",
-    "code": "exportfs -v\nshowmount -e localhost"
+    "note": "/raid/nfs с {{HQ_RTR_V200.net}}/{{HQ_RTR_V200.pfx}} и rw",
+    "code": "exportfs -v"
+   },
+   {
+    "node": "HQ-CLI",
+    "note": "файл создан",
+    "code": "touch /mnt/nfs/proba"
    },
    {
     "node": "HQ-SRV",
-    "note": "клиент",
-    "code": "df -h | grep nfs"
+    "note": "proba виден на сервере",
+    "code": "ls /raid/nfs"
    }
   ]
  },
@@ -234,7 +268,7 @@ window.TASKS_M2 = [
    {
     "title": "Конфиг сервера",
     "node": "ISP",
-    "code": "apt-get install -y chrony\nvim /etc/chrony.conf"
+    "code": "apt-get install -y chrony\ncat > /etc/chrony.conf <<'EOF'\npool {{NTP_POOL}} iburst\nlocal stratum 5\nallow all\nEOF"
    },
    {
     "title": "Перезапуск и разрешение NTP",
@@ -259,14 +293,30 @@ window.TASKS_M2 = [
    {
     "title": "Клиент: путь к ISP через экран",
     "node": "BR-SRV",
-    "code": "apt-get install -y chrony\necho \"server {{ISP_BR.ip}} iburst\" >> /etc/chrony.conf\nsystemctl restart chronyd"
+    "code": "apt-get install -y chrony\necho \"server {{ISP_BR.ip}} iburst\" >> /etc/chrony.conf\nsystemctl restart chronyd",
+    "note": "BR-SRV идёт к ISP через BR-FW и BR-RTR. Если источник не появляется, а маршрутизация есть — смотри, не отсекает ли BR-FW UDP 123, и есть ли на ISP allow для сети BR."
    }
   ],
   "checks": [
    {
     "node": "ISP",
-    "note": "пункт 2.4",
-    "code": "chronyc sources -v\nchronyc tracking"
+    "note": "Stratum: 5 (или меньше, если внешний источник живой)",
+    "code": "chronyc tracking"
+   },
+   {
+    "node": "HQ-SRV",
+    "note": "у источника знак *",
+    "code": "chronyc sources -v"
+   },
+   {
+    "node": "BR-SRV",
+    "note": "синхронизация есть и из-за экрана",
+    "code": "chronyc sources -v"
+   },
+   {
+    "node": "любой узел",
+    "note": "одинаковое время",
+    "code": "date"
    }
   ]
  },
@@ -287,17 +337,18 @@ window.TASKS_M2 = [
    {
     "title": "ansible.cfg",
     "node": "BR-SRV",
-    "code": "vim /etc/ansible/ansible.cfg"
+    "code": "cat > /etc/ansible/ansible.cfg <<'EOF'\n[defaults]\ninventory      = /etc/ansible/hosts\nhost_key_checking = False\nremote_user    = sshuser\nprivate_key_file = /root/.ssh/id_rsa\nEOF"
    },
    {
     "title": "Инвентарь: четыре узла",
     "node": "BR-SRV",
-    "code": "vim /etc/ansible/hosts"
+    "code": "cat > /etc/ansible/hosts <<'EOF'\n[all]\nhq-srv.{{DOMAIN}}  ansible_user=sshuser   ansible_port={{SSH_PORT}}\nhq-cli.{{DOMAIN}}  ansible_user=sshuser   ansible_port={{SSH_PORT}}\nhq-rtr.{{DOMAIN}}  ansible_user=net_admin ansible_port=22\nbr-rtr.{{DOMAIN}}  ansible_user=net_admin ansible_port=22\nEOF"
    },
    {
     "title": "Ключ и рассылка",
     "node": "BR-SRV",
-    "code": "ssh-keygen -t rsa -b 4096 -N \"\" -f /root/.ssh/id_rsa\nssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}\nssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_CLI.ip}}\nssh-copy-id net_admin@{{HQ_RTR_WAN.ip}}\nssh-copy-id net_admin@{{BR_RTR_WAN.ip}}"
+    "code": "ssh-keygen -t rsa -b 4096 -N \"\" -f /root/.ssh/id_rsa\nssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_SRV.ip}}\nssh-copy-id -p {{SSH_PORT}} sshuser@{{HQ_CLI.ip}}\nssh-copy-id net_admin@{{HQ_RTR_WAN.ip}}\nssh-copy-id net_admin@{{BR_RTR_WAN.ip}}",
+    "note": "Вместо ключей методичка допускает sshpass: в инвентаре добавить ansible_password={{PASS}}. Это быстрее, но пароль светится в hosts — эксперт может обратить внимание. Если роутеры будут на EcoRouter, нужны ещё: ansible-galaxy collection install ansible.netcommon cisco.ios, apt-get install -y python3-module-pip, pip3 install ansible-pylibssh и `(config)# security none` на самом роутере."
    },
    {
     "title": "Проверка",
@@ -308,8 +359,13 @@ window.TASKS_M2 = [
   "checks": [
    {
     "node": "BR-SRV",
-    "note": "пункт 2.5",
-    "code": "ansible all -m ping\ncat /etc/ansible/hosts"
+    "note": "4",
+    "code": "ansible all -m ping | grep -c pong"
+   },
+   {
+    "node": "BR-SRV",
+    "note": "имена четырёх машин, без yellow WARNING",
+    "code": "ansible all -m command -a \"hostname -f\" -o"
    }
   ]
  },
@@ -335,7 +391,8 @@ window.TASKS_M2 = [
    {
     "title": "compose.yaml с параметрами из readme.txt",
     "node": "BR-SRV",
-    "code": "mkdir -p /opt/docker && cd /opt/docker\ncp /mnt/docker/compose.yaml . 2>/dev/null || vim compose.yaml"
+    "code": "mkdir -p /opt/docker && cd /opt/docker\ncp /mnt/docker/compose.yaml . 2>/dev/null || vim compose.yaml\ncat > /opt/docker/compose.yaml <<'EOF'\nservices:\n  tespapp:\n    image: site_latest\n    container_name: tespapp\n    restart: always\n    ports:\n      - \"8080:8080\"\n    environment:\n      DB_HOST: db\n      DB_PORT: \"3306\"\n      DB_NAME: appdb_maria\n      DB_USER: webapp\n      DB_PASSWORD: {{PASS}}\n    depends_on:\n      - db\n  db:\n    image: mariadb_latest\n    container_name: db\n    restart: always\n    environment:\n      MYSQL_ROOT_PASSWORD: {{PASS}}\n      MYSQL_DATABASE: appdb_maria\n      MYSQL_USER: webapp\n      MYSQL_PASSWORD: {{PASS}}\nEOF",
+    "note": "Имена контейнеров и переменные — как в readme.txt и в формулировке: БД mariadb, пользователь и пароль из перечня переменных, имя БД appdb_maria, порт приложения 8080. В методичке основной контейнер называется tespapp (такая опечатка в КИМе) — оставь ровно так, как требует предоставленный compose.yaml/readme, не «исправляй»."
    },
    {
     "title": "Запуск стека",
@@ -346,8 +403,23 @@ window.TASKS_M2 = [
   "checks": [
    {
     "node": "BR-SRV",
-    "note": "пункт 2.6",
-    "code": "docker images\ndocker compose ps\ncurl -sI http://localhost:8080"
+    "note": "оба контейнера Up, restart always",
+    "code": "docker compose ps"
+   },
+   {
+    "node": "BR-SRV",
+    "note": "HTTP 200",
+    "code": "curl -sI http://localhost:8080 | head -3"
+   },
+   {
+    "node": "BR-SRV",
+    "note": "после перезагрузки приложение снова отвечает на 8080 — это отдельный критерий",
+    "code": "reboot"
+   },
+   {
+    "node": "HQ-CLI",
+    "note": "доступ с других узлов",
+    "code": "curl -sI http://{{BR_SRV.ip}}:8080 | head -3"
    }
   ]
  },
@@ -363,7 +435,7 @@ window.TASKS_M2 = [
    {
     "title": "Установить стек",
     "node": "HQ-SRV",
-    "code": "apt-get install -y lamp-server\nsystemctl enable --now mariadb\nsystemctl enable --now httpd22"
+    "code": "apt-get install -y lamp-server\nsystemctl enable --now mariadb\nsystemctl enable --now httpd2"
    },
    {
     "title": "Файлы приложения в каталог веб-сервера",
@@ -378,19 +450,30 @@ window.TASKS_M2 = [
    {
     "title": "Импорт дампа",
     "node": "HQ-SRV",
-    "code": "cd /root\ncp /mnt/web/dump.sql ./\nmariadb -u web -p{{PASS}} -D webdb < dump.sql\nmariadb -u web -p{{PASS}} -D webdb -e \"SHOW TABLES;\""
+    "code": "cd /root\ncp /mnt/web/dump.sql ./\nmariadb -u web -p{{PASS}} -D webdb < dump.sql\nmariadb -u web -p{{PASS}} -D webdb -e \"SHOW TABLES;\"",
+    "note": "Если dump.sql в кодировке UTF-16 (проверяется командой file dump.sql), импорт упадёт. Тогда: iconv -f UTF-16LE -t UTF-8 dump.sql -o dump_new.sql и импортировать dump_new.sql той же командой."
    },
    {
     "title": "Учётные данные подключения в index.php",
     "node": "HQ-SRV",
-    "code": "grep -n -iE \"host|user|pass|db|database\" /var/www/html/index.php | head -20\nvim /var/www/html/index.php\nsystemctl restart httpd22"
+    "code": "grep -n -iE \"host|user|pass|db|database\" /var/www/html/index.php | head -20\nvim /var/www/html/index.php\nsystemctl restart httpd2"
    }
   ],
   "checks": [
    {
     "node": "HQ-SRV",
-    "note": "пункт 2.7 — основные параметры",
-    "code": "curl -s http://localhost/ | head -20\nmariadb -u web -p{{PASS}} -D webdb -e \"SHOW TABLES;\""
+    "note": "страница приложения, без ошибки подключения к БД",
+    "code": "curl -s http://localhost/ | head -20"
+   },
+   {
+    "node": "HQ-SRV",
+    "note": "200, image/png",
+    "code": "curl -sI http://localhost/logo.png | head -3"
+   },
+   {
+    "node": "HQ-SRV",
+    "note": "данные из дампа на месте",
+    "code": "mariadb -u web -p{{PASS}} -D webdb -e \"SELECT COUNT(*) FROM <таблица>;\""
    }
   ]
  },
@@ -407,19 +490,36 @@ window.TASKS_M2 = [
    {
     "title": "8080 → HQ-SRV:80 и {{SSH_PORT}} → HQ-SRV",
     "node": "HQ-RTR",
-    "code": "iptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{HQ_SRV.ip}}:80\niptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport 80 -j ACCEPT\niptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{HQ_SRV.ip}}:{{SSH_PORT}}\niptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT\nservice iptables save"
+    "code": "iptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{HQ_SRV.ip}}:80\niptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport 80 -j ACCEPT\niptables -t nat -A PREROUTING -i {{IF_HQRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{HQ_SRV.ip}}:{{SSH_PORT}}\niptables -A FORWARD -d {{HQ_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT\nservice iptables save",
+    "note": "Веб-приложение на HQ-SRV слушает 80, снаружи его просят на 8080 — отсюда разные порты в DNAT (в методе EcoRouter это одна строка: ip nat source static tcp {{HQ_SRV.ip}} 80 {{HQ_RTR_WAN.ip}} 8080). Если приложение поднято на 8080 — ставь :8080."
    },
    {
     "title": "8080 → BR-SRV и {{SSH_PORT}} → BR-SRV",
     "node": "BR-RTR",
-    "code": "iptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{BR_SRV.ip}}:8080\niptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport 8080 -j ACCEPT\niptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{BR_SRV.ip}}:{{SSH_PORT}}\niptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT\nservice iptables save"
+    "code": "iptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport 8080 -j DNAT --to-destination {{BR_SRV.ip}}:8080\niptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport 8080 -j ACCEPT\niptables -t nat -A PREROUTING -i {{IF_BRRTR_WAN}} -p tcp --dport {{SSH_PORT}} -j DNAT --to-destination {{BR_SRV.ip}}:{{SSH_PORT}}\niptables -A FORWARD -d {{BR_SRV.ip}} -p tcp --dport {{SSH_PORT}} -j ACCEPT\nservice iptables save",
+    "note": "Путь к BR-SRV идёт через BR-FW: на экране должно быть разрешено пересылание на {{BR_SRV.ip}}, иначе DNAT отработает, а пакет не дойдёт."
    }
   ],
   "checks": [
    {
     "node": "HQ-RTR",
-    "note": "пункт 2.8",
-    "code": "iptables -t nat -L PREROUTING -n -v\niptables -S FORWARD | head -20"
+    "note": "два правила DNAT",
+    "code": "iptables -t nat -L PREROUTING -n -v"
+   },
+   {
+    "node": "ISP",
+    "note": "ответ от приложения HQ-SRV",
+    "code": "curl -sI http://{{HQ_RTR_WAN.ip}}:8080 | head -3"
+   },
+   {
+    "node": "ISP",
+    "note": "ответ от testapp",
+    "code": "curl -sI http://{{BR_RTR_WAN.ip}}:8080 | head -3"
+   },
+   {
+    "node": "ISP",
+    "note": "SSH через проброс",
+    "code": "ssh -p {{SSH_PORT}} sshuser@{{HQ_RTR_WAN.ip}}"
    }
   ]
  },
@@ -440,13 +540,19 @@ window.TASKS_M2 = [
    {
     "title": "Если пакета нет — через Центр приложений или rpm",
     "node": "HQ-CLI",
-    "code": "cd /tmp\ncurl -LO \"https://repo.yandex.ru/yandex-browser/rpm/stable/x86_64/yandex-browser-current.stable.x86_64.rpm\"\napt-get install -y ./yandex-browser-current.stable.x86_64.rpm || rpm -ivh yandex-browser-current.stable.x86_64.rpm"
+    "code": "cd /tmp\ncurl -LO \"https://repo.yandex.ru/yandex-browser/rpm/stable/x86_64/yandex-browser-current.stable.x86_64.rpm\"\napt-get install -y ./yandex-browser-current.stable.x86_64.rpm || rpm -ivh yandex-browser-current.stable.x86_64.rpm",
+    "note": "Второй «удобный способ» из методички — Центр приложений (графически). На экзамене быстрее apt, но если репозиторий недоступен, Центр приложений с заранее скачанным пакетом спасает."
    }
   ],
   "checks": [
    {
     "node": "HQ-CLI",
-    "note": "пункт 2.9 — установка браузера",
+    "note": "имя и версия",
+    "code": "rpm -q yandex-browser-stable"
+   },
+   {
+    "node": "HQ-CLI",
+    "note": "пакет в списке — это и есть запись в отчёт",
     "code": "rpm -qa | grep yandex"
    }
   ]
